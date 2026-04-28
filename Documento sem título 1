@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<title>DEPARTAMENTO DE MATERIAL E PATRIMÔNIO - DMP</title>
+
+<style>
+:root {
+    --bg: #020617;
+    --card: #0f172a;
+    --header: #1e293b;
+    --text: #e2e8f0;
+    --green: #22c55e;
+    --blue: #3b82f6;
+    --red: #ef4444;
+    --orange: #f59e0b;
+}
+
+body { font-family: 'Segoe UI', Arial, sans-serif; background: var(--bg); color: var(--text); padding: 20px; }
+.container { max-width: 1200px; margin: auto; }
+
+input, select, textarea { text-transform: uppercase; }
+
+.dashboard { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 10px; }
+.stat-card { background: var(--card); padding: 15px; border-radius: 8px; border: 1px solid #1e293b; text-align: center; }
+.stat-card p { margin: 8px 0 0; font-size: 1.5rem; font-weight: bold; color: var(--blue); }
+
+#listaCriticosNomes { margin-top: 10px; font-size: 0.75rem; color: #ffa3a3; display: flex; flex-direction: column; gap: 4px; }
+.critico-item { background: rgba(239, 68, 68, 0.2); padding: 2px 5px; border-radius: 4px; display: inline-block; }
+
+.section { margin-bottom: 10px; background: var(--card); border-radius: 8px; overflow: hidden; border: 1px solid #1e293b; }
+.header { padding: 15px; background: var(--header); cursor: pointer; display: flex; justify-content: space-between; align-items: center; font-weight: bold; }
+.header.active::after { transform: rotate(180deg); }
+.header::after { content: '▼'; font-size: 12px; transition: 0.3s; }
+.content { display: none; padding: 15px; }
+
+.action-line { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 15px; }
+.spacer { flex-grow: 1; }
+
+input, select, button { padding: 10px; margin: 0; border-radius: 6px; border: none; outline: none; }
+input, select { background: var(--header); color: white; border: 1px solid #334155; }
+button { background: var(--green); color: white; cursor: pointer; font-weight: bold; }
+button:disabled { background: #334155 !important; cursor: not-allowed; opacity: 0.5; }
+
+.btn-blue { background: var(--blue); }
+.btn-red { background: var(--red); }
+.btn-orange { background: var(--orange); }
+
+.table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.85rem; }
+.table th, .table td { border: 1px solid #334155; padding: 10px; text-align: center; text-transform: uppercase; }
+
+#loginContainer { display: flex; justify-content: center; align-items: center; height: 100vh; }
+.loginBox { background: var(--card); padding: 30px; border-radius: 10px; width: 350px; text-align: center; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+
+.badge-admin { background: var(--red); padding: 2px 5px; border-radius: 4px; font-size: 0.7rem; }
+.badge-op { background: var(--blue); padding: 2px 5px; border-radius: 4px; font-size: 0.7rem; }
+
+@media print { 
+    body * { visibility: hidden; } 
+    #printArea, #printArea * { visibility: visible; } 
+    #printArea { position: absolute; left: 0; top: 0; width: 100%; color: black !important; background: white !important; padding: 0; }
+    #printArea table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    #printArea th, #printArea td { border: 1px solid #000; padding: 6px; font-size: 9pt; color: black !important; }
+}
+</style>
+</head>
+<body>
+
+<div id="loginContainer">
+    <div class="loginBox">
+        <h3 style="color: var(--blue); margin-bottom: 20px;">DEPARTAMENTO DE MATERIAL E PATRIMÔNIO - DMP</h3>
+        <input id="userInput" placeholder="USUÁRIO">
+        <input id="passInput" type="password" placeholder="SENHA" style="margin-top:10px" onkeypress="if(event.key==='Enter') tentarLogin()">
+        <button onclick="tentarLogin()" style="width: 100%; margin-top:20px">ACESSAR SISTEMA</button>
+    </div>
+</div>
+
+<div id="appBody" style="display:none;">
+    <div class="container">
+        <div style="display:flex;justify-content:space-between;align-items:center; margin-bottom: 15px;">
+            <h1 style="color: var(--blue); margin:0; font-size: 1.1rem;">📦 DEPARTAMENTO DE MATERIAL E PATRIMÔNIO - DMP <span id="sessaoBadge"></span></h1>
+            <button class="btn-red" onclick="finalizarSessao()">SAIR</button>
+        </div>
+
+        <div class="dashboard">
+            <div class="stat-card" style="border-bottom: 3px solid var(--blue);"><h3>TOTAL ESTOQUE</h3><p id="dashTotalEstoque">0</p></div>
+            <div class="stat-card" style="border-bottom: 3px solid var(--orange);"><h3>SAÍDAS HOJE</h3><p id="dashSaidasHoje">0</p></div>
+            <div class="stat-card" style="border-bottom: 3px solid var(--red);"><h3>CRÍTICO (≤5)</h3><p id="dashItensCriticos">0</p><div id="listaCriticosNomes"></div></div>
+        </div>
+
+        <div class="section" id="secGestaoAcesso" style="display:none; border: 1px solid var(--red);">
+            <div class="header" onclick="toggle(this)" style="color: var(--red)">⚙️ GESTÃO DE ACESSO (RESTRITO ADMIN)</div>
+            <div class="content">
+                <div class="action-line">
+                    <input id="newUser" placeholder="USUÁRIO">
+                    <input id="newPass" type="password" placeholder="SENHA">
+                    <select id="newRole"><option value="operador">OPERADOR</option><option value="admin">ADMIN</option></select>
+                    <button onclick="cadastrarUsuario()">CRIAR</button>
+                </div>
+                <table class="table">
+                    <thead><tr><th>USUÁRIO</th><th>CARGO</th><th>AÇÕES</th></tr></thead>
+                    <tbody id="corpoLogins"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="section">
+            <div class="header" onclick="toggle(this)">🏠 REALIZAR SAÍDA</div>
+            <div class="content">
+                <div class="action-line">
+                    <select id="prodSaidaSelect"></select>
+                    <input id="qtdSaidaInput" placeholder="QTD" type="number" style="width: 80px;" onkeypress="if(event.key==='Enter') registrarSaida()">
+                    <select id="pessoaSaidaSelect"></select>
+                    <button onclick="registrarSaida()">REGISTRAR</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="section">
+            <div class="header" onclick="toggle(this)">📦 ESTOQUE ATUAL</div>
+            <div class="content">
+                <div class="action-line"><div class="spacer"></div><button class="btn-red" id="btnZerarEstoque" onclick="zerarEstoque()">⚠️ ZERAR ESTOQUE</button></div>
+                <table class="table">
+                    <thead><tr><th>PRODUTO</th><th>SALDO</th><th>AÇÕES</th></tr></thead>
+                    <tbody id="corpoEstoque"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="section">
+            <div class="header" onclick="toggle(this)">➕ ENTRADA DE MATERIAL</div>
+            <div class="content">
+                <div class="action-line">
+                    <input id="nomeEntrada" placeholder="PRODUTO" list="listaProdSugestao">
+                    <datalist id="listaProdSugestao"></datalist>
+                    <input id="qtdEntrada" placeholder="QTD" type="number" onkeypress="if(event.key==='Enter') registrarEntrada()">
+                    <button onclick="registrarEntrada()">ADICIONAR</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="section">
+            <div class="header" onclick="toggle(this)">👤 PESSOAL / SETOR</div>
+            <div class="content">
+                <div class="action-line">
+                    <input id="nomeCad" placeholder="NOME">
+                    <input id="setorCad" placeholder="SETOR" list="listaSetorSugestao">
+                    <datalist id="listaSetorSugestao"></datalist>
+                    <input id="matCad" placeholder="MATRÍCULA / CPF" onkeypress="if(event.key==='Enter') cadastrarPessoa()">
+                    <button onclick="cadastrarPessoa()">CADASTRAR</button>
+                    <div class="spacer"></div>
+                    <button class="btn-red" id="btnZerarPessoas" onclick="zerarPessoas()">⚠️ ZERAR CADASTROS</button>
+                </div>
+                <table class="table">
+                    <thead><tr><th>NOME</th><th>SETOR</th><th>MATRÍCULA / CPF</th><th>AÇÕES</th></tr></thead>
+                    <tbody id="corpoPessoas"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="section">
+            <div class="header" onclick="toggle(this)">📜 HISTÓRICO GERAL</div>
+            <div class="content">
+                <div class="action-line">
+                    <select id="relatorioTipo" onchange="renderizarTabelas()">
+                        <option value="DETALHADO">HISTÓRICO DETALHADO</option>
+                        <option value="RESUMIDO">HISTÓRICO RESUMIDO (TOTAL)</option>
+                    </select>
+                    <input type="text" id="filtroTexto" placeholder="BUSCAR POR NOME, SETOR OU PRODUTO..." oninput="renderizarTabelas()" style="width: 350px;">
+                    <button class="btn-blue" onclick="imprimirFiltrado()">🖨️ IMPRIMIR FILTRADO</button>
+                </div>
+                <div class="action-line">
+                    <input type="date" id="dataIni"> ATÉ <input type="date" id="dataFim">
+                    <button class="btn-blue" onclick="renderizarTabelas()">FILTRAR POR DATA</button>
+                    <div class="spacer"></div>
+                    <button class="btn-red" id="btnLimparHist" onclick="zerarHistorico()">⚠️ LIMPAR HISTÓRICO</button>
+                </div>
+                <table class="table" id="tabelaHistoricoPrincipal">
+                    <thead id="histHead"></thead>
+                    <tbody id="corpoHistorico"></tbody>
+                </table>
+                <div class="export-group">
+                    <button class="btn-blue" onclick="imprimirFiltrado('TUDO')">📄 PDF / IMPRIMIR</button>
+                    <button class="btn-orange" onclick="baixarExcel()">📊 EXCEL</button>
+                    <button class="btn-orange" style="background:#a855f7" onclick="baixarWord()">📝 WORD</button>
+                    <button class="btn-cyan" onclick="mandarWhats()">💬 WHATSAPP</button>
+                    <button class="btn-blue" style="background:#6366f1" onclick="baixarJSON()">💾 BACKUP</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="printArea" style="display:none;"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+<script>
+// DADOS
+let usuarios = JSON.parse(localStorage.getItem("dmp_logins")) || [{u:"ADMIN", p:"123", r:"admin"}];
+let estoque = JSON.parse(localStorage.getItem("dmp_estoque")) || [];
+let pessoas = JSON.parse(localStorage.getItem("dmp_pessoas")) || [];
+let historico = JSON.parse(localStorage.getItem("dmp_historico")) || [];
+let usuarioLogado = JSON.parse(sessionStorage.getItem("dmp_sessao")) || null;
+
+function salvarTudo(){
+    localStorage.setItem("dmp_logins", JSON.stringify(usuarios));
+    localStorage.setItem("dmp_estoque", JSON.stringify(estoque));
+    localStorage.setItem("dmp_pessoas", JSON.stringify(pessoas));
+    localStorage.setItem("dmp_historico", JSON.stringify(historico));
+}
+
+function tentarLogin(){
+    let u = document.getElementById("userInput").value.trim().toUpperCase();
+    let p = document.getElementById("passInput").value;
+    let valid = usuarios.find(x => x.u === u && x.p === p);
+    if(valid){
+        usuarioLogado = valid;
+        sessionStorage.setItem("dmp_sessao", JSON.stringify(usuarioLogado));
+        iniciarApp();
+    } else alert("USUÁRIO OU SENHA INCORRETOS!");
+}
+
+function iniciarApp(){
+    if(!usuarioLogado || !usuarios.find(x => x.u === usuarioLogado.u)){
+        finalizarSessao();
+        return;
+    }
+    document.getElementById("loginContainer").style.display = "none";
+    document.getElementById("appBody").style.display = "block";
+    const isAdmin = usuarioLogado.r === "admin";
+    document.getElementById("sessaoBadge").innerHTML = isAdmin ? '<span class="badge-admin">ADMIN</span>' : '<span class="badge-op">OPERADOR</span>';
+    document.getElementById("secGestaoAcesso").style.display = isAdmin ? "block" : "none";
+    document.getElementById("btnZerarEstoque").disabled = !isAdmin;
+    document.getElementById("btnZerarPessoas").disabled = !isAdmin;
+    document.getElementById("btnLimparHist").disabled = !isAdmin;
+    renderizarTabelas();
+}
+
+function finalizarSessao(){ sessionStorage.removeItem("dmp_sessao"); location.reload(); }
+function confirmacaoExcluir(cb){ if(confirm("CONFIRMAR EXCLUSÃO DEFINITIVA?")) { cb(); salvarTudo(); renderizarTabelas(); } }
+
+function registrarSaida(){
+    let pIdx = document.getElementById("prodSaidaSelect").value;
+    let qtd = parseInt(document.getElementById("qtdSaidaInput").value);
+    let peIdx = document.getElementById("pessoaSaidaSelect").value;
+    if(pIdx==="" || isNaN(qtd) || peIdx==="") return alert("FALTAM DADOS!");
+    if(estoque[pIdx].quantidade < qtd) return alert("ESTOQUE INSUFICIENTE!");
+    estoque[pIdx].quantidade -= qtd;
+    historico.push({
+        prod: estoque[pIdx].nome, qtd, quem: pessoas[peIdx].nome, setor: pessoas[peIdx].setor, mat: pessoas[peIdx].matricula,
+        data: new Date().toISOString().split('T')[0], hora: new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}), autor: usuarioLogado.u
+    });
+    document.getElementById("qtdSaidaInput").value = "";
+    salvarTudo(); renderizarTabelas();
+}
+
+function registrarEntrada(){
+    let n = document.getElementById("nomeEntrada").value.trim().toUpperCase();
+    let q = parseInt(document.getElementById("qtdEntrada").value);
+    if(!n || isNaN(q)) return;
+    let item = estoque.find(i => i.nome === n);
+    if(item) item.quantidade += q; else estoque.push({nome:n, quantidade:q});
+    document.getElementById("nomeEntrada").value = ""; document.getElementById("qtdEntrada").value = "";
+    salvarTudo(); renderizarTabelas();
+}
+
+function cadastrarPessoa(){
+    let n = document.getElementById("nomeCad").value.trim().toUpperCase();
+    let s = document.getElementById("setorCad").value.trim().toUpperCase();
+    let m = document.getElementById("matCad").value.trim().toUpperCase();
+    if(!n || !s || !m) return alert("PREENCHA TUDO!");
+    if(pessoas.find(p => p.matricula === m)) return alert("CPF/MATRÍCULA JÁ EXISTE!");
+    pessoas.push({nome:n, setor:s, matricula:m}); 
+    document.getElementById("nomeCad").value=""; document.getElementById("setorCad").value=""; document.getElementById("matCad").value=""; 
+    salvarTudo(); renderizarTabelas();
+}
+
+function cadastrarUsuario(){
+    let u = document.getElementById("newUser").value.trim().toUpperCase();
+    let p = document.getElementById("newPass").value.trim();
+    let r = document.getElementById("newRole").value;
+    if(u && p){
+        if(usuarios.find(x => x.u === u)) return alert("JÁ EXISTE!");
+        usuarios.push({u,p,r}); 
+        document.getElementById("newUser").value=""; document.getElementById("newPass").value=""; 
+        salvarTudo(); renderizarTabelas();
+    }
+}
+
+function renderizarTabelas(){
+    const hoje = new Date().toISOString().split('T')[0];
+    const isAdmin = usuarioLogado?.r === "admin";
+    const numAdmins = usuarios.filter(x => x.r === 'admin').length;
+
+    document.getElementById("dashTotalEstoque").innerText = estoque.reduce((a,b)=>a+b.quantidade,0);
+    document.getElementById("dashSaidasHoje").innerText = historico.filter(h=>h.data===hoje).reduce((a,b)=>a+b.qtd,0);
+    
+    let crit = estoque.filter(i=>i.quantidade <= 5);
+    document.getElementById("dashItensCriticos").innerText = crit.length;
+    document.getElementById("listaCriticosNomes").innerHTML = crit.map(i=>`<span class="critico-item">${i.nome} (${i.quantidade})</span>`).join('');
+    
+    document.getElementById("prodSaidaSelect").innerHTML = '<option value="">MATERIAL</option>' + estoque.map((e,idx)=>`<option value="${idx}">${e.nome} (${e.quantidade})</option>`).join('');
+    document.getElementById("pessoaSaidaSelect").innerHTML = '<option value="">QUEM RETIRA?</option>' + pessoas.map((p,idx)=>`<option value="${idx}">${p.nome}</option>`).join('');
+    document.getElementById("listaProdSugestao").innerHTML = estoque.map(e=>`<option value="${e.nome}">`).join('');
+    document.getElementById("listaSetorSugestao").innerHTML = [...new Set(pessoas.map(p => p.setor))].map(s => `<option value="${s}">`).join('');
+
+    document.getElementById("corpoEstoque").innerHTML = estoque.map((e,idx)=>`
+        <tr><td>${e.nome}</td><td>${e.quantidade}</td>
+        <td><button class="btn-blue" onclick="edEstoque(${idx})" ${!isAdmin?'disabled':''}>✏️</button>
+        <button class="btn-red" onclick="confirmacaoExcluir(()=>{estoque.splice(${idx},1)})" ${!isAdmin?'disabled':''}>🗑️</button></td></tr>`).join('');
+
+    document.getElementById("corpoPessoas").innerHTML = pessoas.map((p,idx)=>`
+        <tr><td>${p.nome}</td><td>${p.setor}</td><td>${p.matricula}</td>
+        <td><button class="btn-blue" onclick="edPessoa(${idx})" ${!isAdmin?'disabled':''}>✏️</button>
+        <button class="btn-red" onclick="confirmacaoExcluir(()=>{pessoas.splice(${idx},1)})" ${!isAdmin?'disabled':''}>🗑️</button></td></tr>`).join('');
+
+    if(isAdmin) {
+        document.getElementById("corpoLogins").innerHTML = usuarios.map((u,idx)=>`
+            <tr><td>${u.u}</td><td>${u.r}</td><td>
+                <button class="btn-blue" onclick="edUsuario(${idx})">✏️</button>
+                <button class="btn-red" onclick="confirmacaoExcluir(()=>{usuarios.splice(${idx},1)})" ${(u.r==='admin' && numAdmins <= 1) ? 'disabled' : ''}>🗑️</button>
+            </td></tr>`).join('');
+    }
+
+    const tipo = document.getElementById("relatorioTipo").value;
+    const txt = document.getElementById("filtroTexto").value.toUpperCase();
+    const dIni = document.getElementById("dataIni").value;
+    const dFim = document.getElementById("dataFim").value;
+    
+    let f = historico.filter(h => {
+        let mTxt = h.prod.includes(txt) || h.quem.includes(txt) || h.setor.includes(txt) || h.autor.includes(txt);
+        let mDat = (!dIni || h.data >= dIni) && (!dFim || h.data <= dFim);
+        return mTxt && mDat;
+    });
+
+    const hHead = document.getElementById("histHead");
+    const hBody = document.getElementById("corpoHistorico");
+
+    if(tipo === "DETALHADO"){
+        hHead.innerHTML = "<tr><th>PRODUTO</th><th>QTD</th><th>DATA/HORA</th><th>NOME</th><th>SETOR</th><th>MATRÍCULA</th><th>POR</th><th class='no-export'>AÇÕES</th></tr>";
+        hBody.innerHTML = f.map((h,idx)=>`
+            <tr><td>${h.prod}</td><td>${h.qtd}</td><td>${h.data.split('-').reverse().join('/')} ${h.hora}</td><td>${h.quem}</td><td>${h.setor}</td><td>${h.mat}</td><td><small>${h.autor}</small></td>
+            <td class='no-export'><button class="btn-blue" onclick="edHist(${idx})" ${!isAdmin?'disabled':''}>✏️</button>
+            <button class="btn-red" onclick="confirmacaoExcluir(()=>{historico.splice(${idx},1)})" ${!isAdmin?'disabled':''}>🗑️</button></td></tr>`).join('');
+    } else {
+        hHead.innerHTML = "<tr><th>PRODUTO</th><th>TOTAL SAÍDO</th></tr>";
+        let r = {}; f.forEach(h => { r[h.prod] = (r[h.prod] || 0) + h.qtd; });
+        hBody.innerHTML = Object.keys(r).map(k => `<tr><td>${k}</td><td>${r[k]}</td></tr>`).join('');
+    }
+}
+
+// IMPRESSÃO LIMPA
+function imprimirFiltrado(modo = 'FILTRADO') {
+    const tipo = document.getElementById("relatorioTipo").value;
+    const txt = modo === 'TUDO' ? '' : document.getElementById("filtroTexto").value.toUpperCase();
+    const area = document.getElementById("printArea");
+    let tabelaClone = document.getElementById("tabelaHistoricoPrincipal").cloneNode(true);
+    tabelaClone.querySelectorAll(".no-export, th:last-child, td:last-child").forEach(el => { if(tipo === "DETALHADO") el.remove(); });
+    area.innerHTML = `
+        <div style="text-align:center; margin-bottom: 20px;">
+            <h2 style="margin:0">DEPARTAMENTO DE MATERIAL E PATRIMÔNIO - DMP</h2>
+            <h3 style="margin:5px">RELATÓRIO DE MOVIMENTAÇÃO (${tipo})</h3>
+            <p style="font-size: 10pt">FILTRO: ${txt || 'GERAL'} | GERADO EM: ${new Date().toLocaleString()}</p>
+        </div>
+        <table>${tabelaClone.innerHTML}</table>
+        <div style="margin-top: 50px; display: flex; justify-content: space-around;">
+            <div style="text-align:center; border-top: 1px solid #000; width: 200px; padding-top: 5px; font-size: 9pt;">RESPONSÁVEL DMP</div>
+            <div style="text-align:center; border-top: 1px solid #000; width: 200px; padding-top: 5px; font-size: 9pt;">RECEPTOR</div>
+        </div>
+    `;
+    window.print();
+}
+
+function baixarExcel(){
+    let limpo = historico.map(h => ({PRODUTO: h.prod, QTD: h.qtd, DATA: h.data, HORA: h.hora, NOME: h.quem, SETOR: h.setor, MATRICULA: h.mat, AUTOR: h.autor}));
+    const ws = XLSX.utils.json_to_sheet(limpo);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "DMP");
+    XLSX.writeFile(wb, "DMP_RELATORIO.xlsx");
+}
+
+function baixarWord(){
+    let tipo = document.getElementById("relatorioTipo").value;
+    let tabelaClone = document.getElementById("tabelaHistoricoPrincipal").cloneNode(true);
+    tabelaClone.querySelectorAll(".no-export, th:last-child, td:last-child").forEach(el => { if(tipo === "DETALHADO") el.remove(); });
+    let html = `<html><body><h2 style="text-align:center">DMP - RELATÓRIO</h2><table border="1" style="width:100%; border-collapse:collapse">${tabelaClone.innerHTML}</table></body></html>`;
+    const b = new Blob([html], {type:'application/msword'});
+    const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "DMP_RELATORIO.doc"; a.click();
+}
+
+function edUsuario(i){ let n=prompt("NOME:",usuarios[i].u); let p=prompt("SENHA:",usuarios[i].p); if(n&&p){usuarios[i].u=n.toUpperCase(); usuarios[i].p=p; salvarTudo(); renderizarTabelas();}}
+function edEstoque(i){ let n=prompt("NOME:",estoque[i].nome); let q=prompt("QTD:",estoque[i].quantidade); if(n&&q){estoque[i].nome=n.toUpperCase(); estoque[i].quantidade=parseInt(q); salvarTudo(); renderizarTabelas();}}
+function edPessoa(i){ let n=prompt("NOME:",pessoas[i].nome); let s=prompt("SETOR:",pessoas[i].setor); let m=prompt("MAT:",pessoas[i].matricula); if(n&&s&&m){pessoas[i]={nome:n.toUpperCase(),setor:s.toUpperCase(),matricula:m.toUpperCase()}; salvarTudo(); renderizarTabelas();}}
+function edHist(i){ let q=prompt("QTD:",historico[i].qtd); if(q){historico[i].qtd=parseInt(q); salvarTudo(); renderizarTabelas();}}
+function mandarWhats(){ let t = "*RELATÓRIO DMP*\n"; let r = {}; historico.forEach(h => { r[h.prod] = (r[h.prod] || 0) + h.qtd; }); Object.keys(r).forEach(k => { t += `• ${k}: ${r[k]}\n`; }); window.open(`https://wa.me/?text=${encodeURIComponent(t)}`); }
+function toggle(el){ el.classList.toggle("active"); let c = el.nextElementSibling; c.style.display = c.style.display === "block" ? "none" : "block"; }
+function baixarJSON(){ const b = new Blob([JSON.stringify({estoque, pessoas, historico, usuarios},null,2)], {type:"application/json"}); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = "DMP_BACKUP.json"; a.click(); }
+function zerarEstoque(){ if(usuarioLogado.r==='admin') confirmacaoExcluir(()=>{estoque=[]}); }
+function zerarPessoas(){ if(usuarioLogado.r==='admin') confirmacaoExcluir(()=>{pessoas=[]}); }
+function zerarHistorico(){ if(usuarioLogado.r==='admin') confirmacaoExcluir(()=>{historico=[]}); }
+
+if(usuarioLogado) iniciarApp();
+</script>
+</body>
+</html>
